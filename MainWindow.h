@@ -291,6 +291,8 @@ public:
 	bool isFilterDialogActive() const;
 	Bounds::Type boundsType() const;
 	tool::AbstractTool *abstractTool(tool::ToolVariant tool);
+	void toggleQuickMask();
+	bool isQuickMask();
 protected:
 	void dragEnterEvent(QDragEnterEvent *event);
 	void dropEvent(QDropEvent *event);

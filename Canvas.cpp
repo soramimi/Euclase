@@ -117,6 +117,10 @@ struct Canvas::Private {
 	int current_layer_index = 0;
 	Canvas::Layer filtering_layer;
 	Canvas::Layer selection_layer;
+	struct QuickMask {		
+		Canvas::Layer selection_layer;
+	};
+	std::optional<QuickMask> quick_mask;
 };
 
 Canvas::Canvas()
@@ -169,22 +173,49 @@ Canvas::Layer const *Canvas::layer(int index) const
 
 Canvas::Layer *Canvas::current_layer()
 {
+	if (m->quick_mask) {
+		return &m->selection_layer;		
+	}
 	return layer(m->current_layer_index);
 }
 
 Canvas::Layer const *Canvas::current_layer() const
 {
-	return layer(m->current_layer_index);
+	return const_cast<Canvas *>(this)->current_layer();
 }
 
 Canvas::Layer *Canvas::selection_layer()
 {
+	if (m->quick_mask) {
+		return &m->quick_mask->selection_layer;
+	}
 	return &m->selection_layer;
 }
 
 const Canvas::Layer *Canvas::selection_layer() const
 {
-	return &m->selection_layer;
+	return const_cast<Canvas *>(this)->selection_layer();
+}
+
+void Canvas::set_quick_mask(bool quickmask)
+{
+	if (quickmask) {
+		if (!m->quick_mask) {
+			m->quick_mask.emplace();
+		}
+	} else {
+		m->quick_mask.reset();
+	}
+}
+
+void Canvas::toggle_quick_mask()
+{
+	set_quick_mask(!is_quick_mask());
+}
+
+bool Canvas::is_quick_mask()
+{
+	return m->quick_mask.has_value();
 }
 
 bool Canvas::renderToSinglePanel(Panel *target_panel, QPoint const &target_offset, Panel const *input_panel, QPoint const &input_offset, Layer const *mask_layer, RenderOption const &opt, QColor const &brush_color, int opacity, const std::atomic_bool *abort)
@@ -292,15 +323,29 @@ try {
 				}
 			}
 		} else if (dstfmt == euclase::ImageFormat::Format_F32_RGBA) {
-			euclase::Float32RGBA color((uint8_t)c.red(), (uint8_t)c.green(), (uint8_t)c.blue());
-			for (int i = 0; i < h; i++) {
-				using Pixel = euclase::Float32RGBA;
-				uint8_t const *msk = !maskimg ? tmpmask : maskimg->scanLine(i);
-				uint8_t const *src = input_image->scanLine(sy + i);
-				Pixel *dst = reinterpret_cast<Pixel *>(target_panel->imagep()->scanLine(dy + i));
-				for (int j = 0; j < w; j++) {
-					color.a = opacity * (src[sx + j] ^ invert) * msk[j] / (255 * 255) / 255.0f;
-					dst[dx + j] = AlphaBlend::blend(dst[dx + j], color);
+			if (opt.blend_mode == BlendMode::QuickMask) {
+				double alpha = c.alpha() / (255.0 * 255.0);
+				euclase::Float32RGBA color((uint8_t)c.red(), (uint8_t)c.green(), (uint8_t)c.blue());
+				for (int i = 0; i < h; i++) {
+					using Pixel = euclase::Float32RGBA;
+					uint8_t const *src = input_image->scanLine(sy + i);
+					Pixel *dst = reinterpret_cast<Pixel *>(target_panel->imagep()->scanLine(dy + i));
+					for (int j = 0; j < w; j++) {
+						color.a = (255 - src[sx + j]) * alpha;
+						dst[dx + j] = AlphaBlend::blend(dst[dx + j], color);
+					}
+				}
+			} else {
+				euclase::Float32RGBA color((uint8_t)c.red(), (uint8_t)c.green(), (uint8_t)c.blue());
+				for (int i = 0; i < h; i++) {
+					using Pixel = euclase::Float32RGBA;
+					uint8_t const *msk = !maskimg ? tmpmask : maskimg->scanLine(i);
+					uint8_t const *src = input_image->scanLine(sy + i);
+					Pixel *dst = reinterpret_cast<Pixel *>(target_panel->imagep()->scanLine(dy + i));
+					for (int j = 0; j < w; j++) {
+						color.a = opacity * (src[sx + j] ^ invert) * msk[j] / (255 * 255) / 255.0f;
+						dst[dx + j] = AlphaBlend::blend(dst[dx + j], color);
+					}
 				}
 			}
 		} else if (dstfmt == euclase::ImageFormat::Format_U8_Grayscale) {
@@ -670,20 +715,37 @@ try {
 		}
 	}
 
-	if (dstfmt == euclase::Format_U8_Grayscale && srcfmt == euclase::Format_U8_RGBA) {
-		for (int y = 0; y < h; y++) {
-			const auto *mask = maskimg ? maskimg->scanLine(y) : tmpmask;
-			const auto *src = reinterpret_cast<const euclase::UInt8RGBA *>(input_image->scanLine(sy + y)) + sx;
-			auto *dst = target_panel->scanLine(dy + y) + dx;
-			for (int x = 0; x < w; x++) {
-				auto color = src[x];
-				color.a = color.a * mask[x] / 255;
-				euclase::UInt8GrayA gray(dst[x]);
-				gray = AlphaBlend::blend(euclase::UInt8RGBA(gray), color);
-				dst[x] = gray.gray();
+	if (dstfmt == euclase::Format_U8_Grayscale) {
+		if (srcfmt == euclase::Format_U8_RGBA) {
+			for (int y = 0; y < h; y++) {
+				const auto *mask = maskimg ? maskimg->scanLine(y) : tmpmask;
+				const auto *src = reinterpret_cast<const euclase::UInt8RGBA *>(input_image->scanLine(sy + y)) + sx;
+				auto *dst = target_panel->scanLine(dy + y) + dx;
+				for (int x = 0; x < w; x++) {
+					auto color = src[x];
+					color.a = color.a * mask[x] / 255;
+					euclase::UInt8GrayA gray(dst[x]);
+					gray = AlphaBlend::blend(euclase::UInt8RGBA(gray), color);
+					dst[x] = gray.gray();
+				}
 			}
+			return true;
 		}
-		return true;
+		if (srcfmt == euclase::Format_F16_RGBA) {
+			for (int y = 0; y < h; y++) {
+				const auto *mask = maskimg ? maskimg->scanLine(y) : tmpmask;
+				const auto *src = reinterpret_cast<const euclase::Float16RGBA *>(input_image->scanLine(sy + y)) + sx;
+				auto *dst = target_panel->scanLine(dy + y) + dx;
+				for (int x = 0; x < w; x++) {
+					auto color = src[x];
+					color.a = color.a * mask[x] / 255.0f;
+					euclase::UInt8GrayA gray(dst[x]);
+					gray = AlphaBlend::blend(euclase::UInt8RGBA(gray), color);
+					dst[x] = gray.gray();
+				}
+			}
+			return true;
+		}
 	}
 
 	return false;
@@ -841,10 +903,11 @@ bool Canvas::selectionMaskForPanel(Panel *mask, const Panel &tile, const QPoint 
 	if (!area.isValid() || !mask->imagep()->make(area.width(), area.height(), euclase::Format_U8_Grayscale)) return false;
 	mask->setOffset(area.topLeft());
 	if (!renderToEachPanel(mask, selection, nullptr, { }, abort)) return false;
-	if (containsSelection(mask->image()))
+	if (containsSelection(mask->image())) {
 		mask->setOffset(tile.offset());
-	else
+	} else {
 		mask->reset();
+	}
 	return true;
 }
 
@@ -953,6 +1016,7 @@ void Canvas::clear()
 	auto first_layer = newLayer();
 	m->size = QSize(0, 0);
 	clearSelection();
+	set_quick_mask(false);
 	m->layers.clear();
 	m->layers.emplace_back(std::move(first_layer));
 	m->current_layer_index = 0;
@@ -1010,13 +1074,23 @@ Canvas::Panel Canvas::renderToPanel(InputLayerMode input_layer_mode, euclase::Im
 	render_opt.mask_rect = maskrect;
 	render_opt.active_panel = activepanel;
 	const auto *mask_layer = opt.use_mask && !selection_layer()->primary_panels.empty() ? selection_layer() : nullptr;
-	if (input_layer_mode == CurrentLayerOnly) {
-		if (!renderToEachPanel(&panel, *current, mask_layer, render_opt, abort)) return { };
-	} else {
+	if (input_layer_mode == AllLayers) {
 		for (const auto &layer : m->layers) {
 			if (!renderToEachPanel(&panel, *layer, mask_layer, render_opt, abort)) return { };
 		}
+	} else if (input_layer_mode == CurrentLayerOnly) {
+		if (!renderToEachPanel(&panel, *current, mask_layer, render_opt, abort)) return { };
+	} else if (input_layer_mode == QuickMask) {
+		if (!renderToEachPanel(&panel, m->selection_layer, {}, render_opt, abort)) return { };
 	}
+	
+	// if (m->quick_mask) {
+	// 	RenderOption quickmask_opt;
+	// 	quickmask_opt.blend_mode = BlendMode::QuickMask;
+	// 	quickmask_opt.brush_color = QColor(255, 0, 0, 128);
+	// 	renderToEachPanel(&panel, m->selection_layer, nullptr, quickmask_opt, abort);
+	// }
+	
 	return panel;
 }
 
@@ -1093,8 +1167,7 @@ try {
 		for (const auto &alternate : alternate_panels) {
 			const auto *existing = findPanel(primary_panels, alternate.offset());
 			Panel tile;
-			if (!Canvas::composeAlternatePanel(tile, *this, existing, alternate,
-					opt.use_mask ? mask_layer : nullptr, opt.blend_mode, nullptr)) {
+			if (!Canvas::composeAlternatePanel(tile, *this, existing, alternate, opt.use_mask ? mask_layer : nullptr, opt.blend_mode, nullptr)) {
 				return false;
 			}
 			if (tile) pending.push_back(std::move(tile));

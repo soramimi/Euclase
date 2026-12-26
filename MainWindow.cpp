@@ -924,7 +924,7 @@ bool MainWindow::paintLayer(Operation op, Canvas::Layer const &layer, QRegion &d
 	{
 		std::lock_guard lock(mutexForCanvas());
 		drawn = op == Operation::PaintToCurrentLayer ? canvas()->paintToCurrentLayer(layer, opt, nullptr)
-					: canvas()->paintToCurrentAlternate(layer, opt, nullptr);
+													 : canvas()->paintToCurrentAlternate(layer, opt, nullptr);
 	}
 	for (const auto &area : changed) dirty += area;
 	return drawn;
@@ -1671,6 +1671,17 @@ void MainWindow::on_spinBox_hsv_v_valueChanged(int value)
 	setColorValue(value);
 }
 
+void MainWindow::toggleQuickMask()
+{
+	canvas()->toggle_quick_mask();
+	resetView(false);
+}
+
+bool MainWindow::isQuickMask()
+{
+	return canvas()->is_quick_mask();
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
 	if (event->type() == QEvent::KeyPress) {
@@ -1716,6 +1727,9 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 							setImage(euclase::Image(im), true);
 						}
 					}
+					return true;
+				case Qt::Key_Q:
+					toggleQuickMask();
 					return true;
 				case Qt::Key_R:
 					changeTool(tool::BoundsTool());

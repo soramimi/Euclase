@@ -148,6 +148,7 @@ public:
 		Normal,
 		Replace,
 		Eraser,
+		QuickMask,
 	};
 
 	class Layer;
@@ -323,6 +324,7 @@ public:
 	enum InputLayerMode {
 		AllLayers,
 		CurrentLayerOnly,
+		QuickMask,
 	};
 	Panel renderToPanel(InputLayerMode input_layer_mode, euclase::ImageFormat format, QRect const &r, QRect const &maskrect, ActivePanel activepanel, RenderOption const &opt, const std::atomic_bool *abort) const;
 
@@ -361,6 +363,9 @@ public:
 		QImage make(QRect const &rect) const override;
 	};
 	bool changeSelection(SelectionOperation op, QRect const &rect, Bounds::Type bounds_type);
+	void set_quick_mask(bool quickmask);
+	void toggle_quick_mask();
+	bool is_quick_mask();
 };
 
 euclase::Image cropImage(euclase::Image const &srcimg, int sx, int sy, int sw, int sh);

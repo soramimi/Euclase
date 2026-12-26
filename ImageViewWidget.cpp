@@ -947,7 +947,7 @@ void ImageViewWidget::runImageRendering()
 		});
 
 		std::atomic_bool failed{false};
-		auto renderTile = [&](const QRect &tile) -> RenderedTile {
+		auto RenderTile = [&](const QRect &tile) -> RenderedTile {
 			if (canceled() || failed.load(std::memory_order_relaxed)) return {};
 			const QPoint first = mapper.mapToViewportFromCanvas(tile.topLeft()).toPoint();
 			const QPoint last = mapper.mapToViewportFromCanvas(QPointF(tile.x() + tile.width(), tile.y() + tile.height())).toPoint();
@@ -956,8 +956,17 @@ void ImageViewWidget::runImageRendering()
 
 			Canvas::RenderOption opt;
 			opt.use_mask = true;
-			const auto panel = m->mainwindow->renderToPanel(Canvas::AllLayers, euclase::Format_F32_RGBA, tile, {}, opt, &request.canceled);
+			Canvas::Panel panel = m->mainwindow->renderToPanel(Canvas::AllLayers, euclase::Format_F32_RGBA, tile, {}, opt, &request.canceled);
 			if (canceled()) return {};
+			if (m->mainwindow->isQuickMask()) {
+				Canvas::Panel qmask = m->mainwindow->renderToPanel(Canvas::QuickMask, euclase::Format_U8_Grayscale, tile, {}, opt, &request.canceled);
+				if (canceled()) return {};
+				Canvas::RenderOption opt;
+				opt.blend_mode = Canvas::BlendMode::QuickMask;
+				QColor color(255, 0, 0, 128);
+				Canvas::renderToSinglePanel(&panel, {}, &qmask, {}, nullptr, opt, color, 255, &request.canceled);
+				if (canceled()) return {};
+			}
 			const QImage image = panel.image().toHost().qimage();
 			QImage scaled = image.scaled(output_size).convertToFormat(QImage::Format_RGBA8888);
 			if (scaled.isNull()) {
@@ -981,7 +990,7 @@ void ImageViewWidget::runImageRendering()
 		// Give the workers adjacent priorities and publish in order even when a later tile finishes first.
 #pragma omp parallel for num_threads(2) schedule(static, 1) ordered
 		for (std::ptrdiff_t i = 0; i < static_cast<std::ptrdiff_t>(tiles.size()); i++) {
-			auto rendered = renderTile(tiles[i]);
+			auto rendered = RenderTile(tiles[i]);
 #pragma omp ordered
 			{
 				if (!rendered.image.isNull()) {
