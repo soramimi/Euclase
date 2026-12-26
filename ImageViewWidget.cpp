@@ -1145,29 +1145,28 @@ bool ImageViewWidget::event(QEvent *event)
 
 void ImageViewWidget::mousePressEvent(QMouseEvent *e)
 {
-	m->left_button = (e->buttons() & Qt::LeftButton);
-	if (e->button() == Qt::LeftButton) {
+	if (e->button() != Qt::LeftButton) return;
+	m->left_button = true;
+	{
 		const bool brush = std::holds_alternative<tool::BrushTool>(mainwindow()->currentTool());
 		std::lock_guard lock(m->mutex);
 		m->brush_dragging = brush;
 	}
-	if (m->left_button) {
-		QPoint pos = mapFromGlobal(QCursor::pos());
-		m->d.mouse_press_pos = pos;
-		m->d.scroll_starting_offset = m->d.view_scroll_offset;
-		mainwindow()->onMouseLeftButtonPress(pos.x(), pos.y());
-	}
+	const QPoint pos = e->position().toPoint();
+	m->d.mouse_pos = m->d.mouse_press_pos = pos;
+	m->d.scroll_starting_offset = m->d.view_scroll_offset;
+	mainwindow()->onMouseLeftButtonPress(pos.x(), pos.y());
 }
 
-void ImageViewWidget::mouseMoveEvent(QMouseEvent *)
+void ImageViewWidget::mouseMoveEvent(QMouseEvent *e)
 {
-	QPoint pos = mapFromGlobal(QCursor::pos());
+	const QPoint pos = e->position().toPoint();
 	if (m->d.mouse_pos == pos) return;
 	m->d.mouse_pos = pos;
 
 	setToolCursor(Qt::ArrowCursor);
 
-	if (hasFocus()) {
+	if (m->left_button || hasFocus()) {
 		mainwindow()->onMouseMove(pos.x(), pos.y(), m->left_button);
 	} else {
 		mainwindow()->updateToolCursor();
@@ -1194,9 +1193,11 @@ void ImageViewWidget::endBrushDrag()
 
 void ImageViewWidget::mouseReleaseEvent(QMouseEvent *e)
 {
-	if (e->button() == Qt::LeftButton) endBrushDrag();
-	QPoint pos = mapFromGlobal(QCursor::pos());
-	if (m->left_button && hasFocus()) {
+	if (e->button() != Qt::LeftButton) return;
+	const QPoint pos = e->position().toPoint();
+	m->d.mouse_pos = pos;
+	endBrushDrag();
+	if (m->left_button) {
 		mainwindow()->onMouseLeftButtonRelease(pos.x(), pos.y(), true);
 
 		if (m->scrolling) {

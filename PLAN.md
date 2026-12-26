@@ -11,7 +11,7 @@
 - [x] **P1-2** ブラシと消しゴムの合成をプレビューと確定で共通化し、空になったタイルを除去する
 - [x] **P1-3** 描画範囲の制限、モード切り替え、再描画と排他制御を整える
 - [x] **P2-1** 画素精度、タイル境界、失敗時の動作を CPU テストとサニタイザーで検証する
-- [ ] **P2-2** アプリ全体をビルドし、GUI 操作と既存機能を検証する。GPU 環境では CUDA 経路も確認する
+- [x] **P2-2** アプリ全体をビルドし、GUI 操作と既存機能を検証する。GPU 環境では CUDA 経路も確認する
 
 ## 目標とデータ構造
 
@@ -94,4 +94,14 @@ g++ -std=c++17 -DUSE_QT -fPIC -I. -g -O1 -fsanitize=address,undefined \
     -fno-sanitize-recover=all -fno-omit-frame-pointer tests/quick_mask.cpp \
     Canvas.cpp euclase.cpp fp/fp.cpp $(pkg-config --cflags --libs Qt6Gui) -o build/quick_mask_test
 build/quick_mask_test
+```
+
+- **P2-2** Linux、Qt 6.12.1、オフスクリーン環境で本体をビルド・起動。[GUI テスト](tests/quick_mask_gui.cpp) で Q キー、ドラッグ中の再描画と切り替え抑止、選択範囲のコピー、通常ブラシの制限、ぼかしのプレビュー・取消・確定、全消去、再編集、画像差し替えを確認した。フィルタ終了後にフォーカスが移ると始点しか描けなかったため、ドラッグ中はマウスイベントの座標で描画を続けるよう修正した。修正後は 3 回連続で成功した。
+  - 5,003×4,099 の単色・透過 PNG でも確認した。全体表示（中央・端、各 340 タイル）と 100% 表示（画面端を含む 16 タイル）で段階表示とカーソルからの距離順を確認。連続ズーム中の表示維持、市松模様の更新、描画中の画像差し替え・ズーム・終了も確認した。
+  - CUDA 13.5 と GCC 15 でプラグインをビルドした。NVIDIA ドライバーに接続できず、GPU 上でのブラシ転送とマスク合成の CPU 比較は未実施。
+
+GUI テストは [AGENTS.md](AGENTS.md) の手順で本体をビルドし、Qt 6 Test と pkg-config を利用できる環境で、リポジトリのルートから実行する。
+
+```sh
+make -C build -f Makefile -f ../tests/gui.mk check-mask-gui
 ```
