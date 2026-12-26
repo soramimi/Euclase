@@ -309,8 +309,23 @@ euclase::Image euclase::convertToFormat(AbstractImage const &source, ImageFormat
 			}
 			break;
 		}
+	} else if (newformat == Format_F16_Grayscale && source.format() == Format_U8_Grayscale) {
+		if (!newimg.make(w, h, newformat)) return {};
+		for (int y = 0; y < h; ++y) {
+			const auto *src = source.scanLine(y);
+			auto *dst = reinterpret_cast<Float16Gray *>(newimg.scanLine(y));
+			for (int x = 0; x < w; ++x) dst[x] = Float16Gray::convert(UInt8Gray(src[x]));
+		}
 	} else if (newformat == ImageFormat::Format_U8_Grayscale) {
 		switch (source.format()) {
+		case Format_F16_Grayscale:
+			if (!newimg.make(w, h, newformat)) return {};
+			for (int y = 0; y < h; ++y) {
+				const auto *src = reinterpret_cast<const Float16Gray *>(source.scanLine(y));
+				auto *dst = newimg.scanLine(y);
+				for (int x = 0; x < w; ++x) dst[x] = src[x].y8();
+			}
+			break;
 		case Format_F32_RGBA:
 			if (!newimg.make(w, h, newformat)) return { };
 			for (int y = 0; y < h; y++) {
@@ -484,6 +499,21 @@ bool euclase::Image::fill(const Color &color)
 			return true;
 		}
 		break;
+	case ImageFormat::Format_F16_Grayscale: {
+		const Float16Gray value = Float16Gray::convert(UInt8Gray(gray(color.red(), color.green(), color.blue())));
+#ifdef USE_CUDA
+		if (memtype() == CUDA) {
+			if (value.v == 0.0f) return global->cuda->memset(data(), 0, static_cast<int>(ptr_->size_));
+			Image host;
+			return host.make(w, h, format(), Host, color)
+				&& global->cuda->memcpy_htod(data(), host.data(), static_cast<int>(ptr_->size_));
+		}
+#endif
+		for (int y = 0; y < h; ++y) {
+			std::fill_n(reinterpret_cast<Float16Gray *>(scanLine(y)), w, value);
+		}
+		return true;
+	}
 	case ImageFormat::Format_U8_Grayscale: {
 		uint8_t k = (uint8_t)euclase::gray(color.red(), color.green(), color.blue());
 #ifdef USE_CUDA

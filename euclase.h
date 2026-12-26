@@ -1089,7 +1089,7 @@ public:
 	}
 	uint8_t y8() const
 	{
-		if ((float)v <= 0) return 0;
+		if (!(float(v) > 0)) return 0; // Includes NaN.
 		if ((float)v >= 1) return 255;
 		return (uint8_t)floorf((float)v * 255 + 0.5f);
 	}

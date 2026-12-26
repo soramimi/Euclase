@@ -25,7 +25,7 @@ uint16_t fp32_to_fp16(float fp32)
 	uint32_t t = *(uint32_t *)&fp32;
 	int e = (t >> 23) & 0xff;
 	uint32_t m = t & FP32_M_MASK;
-	if (e == 0xff && m != 0) return (t & FP32_S_MASK) ? FP16_N_INF : FP16_P_INF; // nan
+	if (e == 0xff && m != 0) return (t & FP32_S_MASK) ? FP16_N_NAN : FP16_P_NAN;
 	e = std::max(-15, std::min(16, e - 127)) + 15;
 	m >>= 13;
 	return (e << 10) | m | ((t >> 16) & FP16_S_MASK);
