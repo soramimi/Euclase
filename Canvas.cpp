@@ -100,11 +100,26 @@ bool commitPanels(std::vector<Canvas::Panel> &panels, std::vector<Canvas::Panel>
 	return true;
 }
 
+bool isMaskFormat(euclase::ImageFormat format)
+{
+	return format == euclase::Format_U8_Grayscale || format == euclase::Format_F16_Grayscale;
+}
+
+bool selectedPixel(const uint8_t *row, int x, euclase::ImageFormat format)
+{
+	if (format == euclase::Format_F16_Grayscale) {
+		return float(reinterpret_cast<const euclase::Float16Gray *>(row)[x].v) > 0;
+	}
+	return format == euclase::Format_U8_Grayscale ? row[x] != 0 : row[size_t(x) * 4 + 3] != 0;
+}
+
 bool containsSelection(const euclase::Image &mask)
 {
 	for (int y = 0; y < mask.height(); y++) {
 		const auto *row = mask.scanLine(y);
-		if (std::any_of(row, row + mask.width(), [](uint8_t value) { return value != 0; })) return true;
+		for (int x = 0; x < mask.width(); ++x) {
+			if (selectedPixel(row, x, mask.format())) return true;
+		}
 	}
 	return false;
 }
@@ -233,7 +248,7 @@ try {
 	const auto srcfmt = input_panel->format();
 	const auto dstfmt = target_panel->format();
 	using MaskBlend = RenderOption::MaskBlend;
-	if (opt.mask_blend != MaskBlend::Replace && (srcfmt != euclase::Format_U8_Grayscale || dstfmt != euclase::Format_U8_Grayscale)) return false;
+	if (opt.mask_blend != MaskBlend::Replace && (!isMaskFormat(srcfmt) || !isMaskFormat(dstfmt))) return false;
 #ifdef USE_CUDA
 	const auto src_memory = input_panel->image().memtype();
 	const auto dst_memory = target_panel->image().memtype();
@@ -288,6 +303,53 @@ try {
 		if (std::isnan(value)) return uint8_t(0);
 		return uint8_t(std::floor(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f));
 	};
+
+	if (isMaskFormat(srcfmt) && isMaskFormat(dstfmt)
+			&& (srcfmt == euclase::Format_F16_Grayscale || dstfmt == euclase::Format_F16_Grayscale)) {
+		for (int y = 0; y < h; ++y) {
+			if (abort && abort->load(std::memory_order_relaxed)) return false;
+			const auto *src = input_image->scanLine(sy + y);
+			auto *dst = target_panel->scanLine(dy + y);
+			const auto *mask = maskimg ? maskimg->scanLine(y) : nullptr;
+			const auto *src16 = srcfmt == euclase::Format_F16_Grayscale ? reinterpret_cast<const euclase::Float16Gray *>(src) : nullptr;
+			auto *dst16 = dstfmt == euclase::Format_F16_Grayscale ? reinterpret_cast<euclase::Float16Gray *>(dst) : nullptr;
+			for (int x = 0; x < w; ++x) {
+				const float s = src16 ? float(src16[sx + x].v) : src[sx + x] / 255.0f;
+				const float m = mask ? mask[x] / 255.0f : 1.0f;
+				float d = dst16 ? float(dst16[dx + x].v) : dst[dx + x] / 255.0f;
+				switch (opt.mask_blend) {
+				case MaskBlend::Replace: d = m == 1.0f ? s : d + (s - d) * m; break;
+				case MaskBlend::Add: d = std::max(d, s * m); break;
+				case MaskBlend::Subtract: d *= 1.0f - s * m; break;
+				}
+				if (dst16) dst16[dx + x].v = std::isnan(d) ? 0.0f : std::clamp(d, 0.0f, 1.0f);
+				else dst[dx + x] = grayByte(d);
+			}
+		}
+		return true;
+	}
+
+	if (srcfmt == euclase::Format_F16_Grayscale) {
+		if (dstfmt != euclase::Format_U8_RGBA && dstfmt != euclase::Format_F32_RGBA) return false;
+		for (int y = 0; y < h; ++y) {
+			if (abort && abort->load(std::memory_order_relaxed)) return false;
+			const auto *src = reinterpret_cast<const euclase::Float16Gray *>(input_image->scanLine(sy + y)) + sx;
+			auto *dst = target_panel->scanLine(dy + y);
+			const auto *mask = maskimg ? maskimg->scanLine(y) : tmpmask;
+			for (int x = 0; x < w; ++x) {
+				if (dstfmt == euclase::Format_U8_RGBA) {
+					const auto v = src[x].y8();
+					auto &d = reinterpret_cast<euclase::UInt8RGBA *>(dst)[dx + x];
+					d = AlphaBlend::blend(d, euclase::UInt8RGBA(v, v, v, mask[x]));
+				} else {
+					const float v = src[x].v;
+					auto &d = reinterpret_cast<euclase::Float32RGBA *>(dst)[dx + x];
+					d = AlphaBlend::blend(d, euclase::Float32RGBA(v, v, v, mask[x] / 255.0f));
+				}
+			}
+		}
+		return true;
+	}
 
 	if (srcfmt == euclase::ImageFormat::Format_U8_Grayscale) {
 		QColor c = brush_color.isValid() ? brush_color : Qt::white;
@@ -738,7 +800,7 @@ try {
 				auto *dst = target_panel->scanLine(dy + y) + dx;
 				for (int x = 0; x < w; x++) {
 					auto color = src[x];
-					color.a = color.a * mask[x] / 255.0f;
+					color.a = float(color.a) * mask[x] / 255.0f;
 					euclase::UInt8GrayA gray(dst[x]);
 					gray = AlphaBlend::blend(euclase::UInt8RGBA(gray), color);
 					dst[x] = gray.gray();
@@ -895,7 +957,11 @@ bool Canvas::renderToEachPanel(Panel *target_panel, const Layer &input_layer, co
 bool Canvas::selectionMaskForPanel(Panel *mask, const Panel &tile, const QPoint &layer_offset, const Layer &selection, const std::atomic_bool *abort)
 {
 	if (layer_offset == selection.offset()) {
-		if (const auto *aligned = findPanel(selection.primary_panels, tile.offset())) *mask = *aligned;
+		if (const auto *aligned = findPanel(selection.primary_panels, tile.offset())) {
+			auto image = aligned->image().toHost().convertToFormat(euclase::Format_U8_Grayscale);
+			if (!image) return false;
+			*mask = Panel(image, tile.offset());
+		}
 		return true;
 	}
 
@@ -951,7 +1017,7 @@ try {
 	}
 	using MaskBlend = RenderOption::MaskBlend;
 	const bool merge_mask = opt.mask_blend != MaskBlend::Replace;
-	if (merge_mask && (format != euclase::Format_U8_Grayscale || input_layer.format_ != format)) return false;
+	if (merge_mask && (!isMaskFormat(format) || !isMaskFormat(input_layer.format_))) return false;
 
 	std::vector<Panel> pending;
 	std::vector<QRect> changed;
@@ -1188,7 +1254,7 @@ QRect Canvas::Layer::rect() const
 	PanelRect bounds { };
 	for (const auto &panel : primary_panels) {
 		const auto format = panel.format();
-		if (format != euclase::Format_U8_Grayscale && format != euclase::Format_U8_RGBA) continue;
+		if (!isMaskFormat(format) && format != euclase::Format_U8_RGBA) continue;
 		const auto image = panel.image().toHost();
 		if (!image) continue;
 
@@ -1199,7 +1265,7 @@ QRect Canvas::Layer::rect() const
 		for (int y = 0; y < image.height(); y++) {
 			const auto *row = image.scanLine(y);
 			for (int x = 0; x < image.width(); x++) {
-				if (format == euclase::Format_U8_Grayscale ? row[x] != 0 : row[size_t(x) * 4 + 3] != 0) {
+				if (selectedPixel(row, x, format)) {
 					x0 = std::min(x0, x);
 					y0 = std::min(y0, y);
 					x1 = std::max(x1, x);

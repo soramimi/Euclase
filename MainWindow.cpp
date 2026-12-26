@@ -673,8 +673,6 @@ void MainWindow::filterStart(FilterContext &&context, AbstractFilterForm *form, 
 			if (!Canvas::renderToLayer(&mask, Canvas::AlternateSelection, source, nullptr, {}, nullptr)) {
 				return {};
 			}
-		} else if (selection->offset() == current->offset()) {
-			mask.alternate_selection_panels = selection->primary_panels;
 		} else if (!selection->primary_panels.empty()) {
 			mask.setOffset(current->offset());
 			if (!Canvas::renderToLayer(&mask, Canvas::AlternateSelection, *selection, nullptr, {}, nullptr)) {
