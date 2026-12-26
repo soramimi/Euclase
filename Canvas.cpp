@@ -124,6 +124,13 @@ bool containsSelection(const euclase::Image &mask)
 	return false;
 }
 
+Canvas::Layer newSelectionLayer()
+{
+	Canvas::Layer layer;
+	layer.format_ = euclase::Format_F16_Grayscale;
+	return layer;
+}
+
 } // namespace
 
 struct Canvas::Private {
@@ -131,11 +138,9 @@ struct Canvas::Private {
 	std::vector<LayerPtr> layers;
 	int current_layer_index = 0;
 	Canvas::Layer filtering_layer;
-	Canvas::Layer selection_layer;
-	struct QuickMask {		
-		Canvas::Layer selection_layer;
-	};
-	std::optional<QuickMask> quick_mask;
+	Canvas::Layer selection_layer = newSelectionLayer();
+	// While editing selection_layer, this optional mask limits the editable area.
+	std::optional<Layer> quick_mask;
 };
 
 Canvas::Canvas()
@@ -189,7 +194,7 @@ Canvas::Layer const *Canvas::layer(int index) const
 Canvas::Layer *Canvas::current_layer()
 {
 	if (m->quick_mask) {
-		return &m->selection_layer;		
+		return &m->selection_layer;
 	}
 	return layer(m->current_layer_index);
 }
@@ -202,7 +207,7 @@ Canvas::Layer const *Canvas::current_layer() const
 Canvas::Layer *Canvas::selection_layer()
 {
 	if (m->quick_mask) {
-		return &m->quick_mask->selection_layer;
+		return &*m->quick_mask;
 	}
 	return &m->selection_layer;
 }
@@ -216,7 +221,7 @@ void Canvas::set_quick_mask(bool quickmask)
 {
 	if (quickmask) {
 		if (!m->quick_mask) {
-			m->quick_mask.emplace();
+			m->quick_mask.emplace(newSelectionLayer());
 		}
 	} else {
 		m->quick_mask.reset();
@@ -228,7 +233,7 @@ void Canvas::toggle_quick_mask()
 	set_quick_mask(!is_quick_mask());
 }
 
-bool Canvas::is_quick_mask()
+bool Canvas::is_quick_mask() const
 {
 	return m->quick_mask.has_value();
 }
@@ -1074,15 +1079,15 @@ try {
 
 void Canvas::clearSelection()
 {
-	*selection_layer() = Layer();
+	*selection_layer() = newSelectionLayer();
 }
 
 void Canvas::clear()
 {
 	auto first_layer = newLayer();
 	m->size = QSize(0, 0);
-	clearSelection();
 	set_quick_mask(false);
+	clearSelection();
 	m->layers.clear();
 	m->layers.emplace_back(std::move(first_layer));
 	m->current_layer_index = 0;
@@ -1192,13 +1197,14 @@ bool Canvas::trim(const QRect &r)
 	const auto can_shift = [&](const Layer &layer) {
 		return pointFits(int64_t(layer.offset().x()) - area.x(), int64_t(layer.offset().y()) - area.y());
 	};
-	if (!can_shift(*selection_layer())) return false;
+	if (!can_shift(m->selection_layer) || (m->quick_mask && !can_shift(*m->quick_mask))) return false;
 	for (const auto &layer : m->layers) {
 		if (!can_shift(*layer)) return false;
 	}
 	for (const auto &layer : m->layers)
 		layer->setOffset(layer->offset() - area.topLeft());
-	selection_layer()->setOffset(selection_layer()->offset() - area.topLeft());
+	m->selection_layer.setOffset(m->selection_layer.offset() - area.topLeft());
+	if (m->quick_mask) m->quick_mask->setOffset(m->quick_mask->offset() - area.topLeft());
 	return setSize(area.size());
 }
 
@@ -1319,7 +1325,7 @@ try {
 
 	switch (op) {
 	case SelectionOperation::SetSelection: {
-		Layer replacement;
+		auto replacement = newSelectionLayer();
 		RenderOption opt;
 		opt.mask_blend = RenderOption::MaskBlend::Add;
 		if (!renderToLayer(&replacement, PrimaryLayer, source, nullptr, opt, nullptr)) return false;

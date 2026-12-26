@@ -365,7 +365,7 @@ public:
 	bool changeSelection(SelectionOperation op, QRect const &rect, Bounds::Type bounds_type);
 	void set_quick_mask(bool quickmask);
 	void toggle_quick_mask();
-	bool is_quick_mask();
+	bool is_quick_mask() const;
 };
 
 euclase::Image cropImage(euclase::Image const &srcimg, int sx, int sy, int sw, int sh);
