@@ -2,31 +2,35 @@
 #include "fp.h"
 #include <stdio.h>
 #include <algorithm>
+#include <cstring>
 
 float fp16_to_fp32(uint16_t fp16)
 {
-	float f = 0;
-	if (fp16 == FP16_P_ZERO) return 0.0f; // +0.0
-	if (fp16 == FP16_N_ZERO) return -0.0f; // -0.0
-	if ((fp16 & FP16_E_MASK) == FP16_E_MASK) {
-		if (fp16 & FP16_M_MASK) {
-			*(uint32_t *)&f = (fp16 & FP16_S_MASK) ? FP32_N_NAN : FP32_P_NAN; // nan
-		} else {
-			*(uint32_t *)&f = (fp16 & FP16_S_MASK) ? FP32_N_INF : FP32_P_INF; // inf
-		}
-	} else {
-		*(uint32_t *)&f = ((fp16 & 0x7fff) << 13) + ((127 - 15) << 23) | ((fp16 & FP16_S_MASK) << 16); // valid number
+	if ((fp16 & FP16_E_MASK) == 0) {
+		// Subnormal half values are multiples of 2^-24, including signed zero.
+		return (fp16 & FP16_M_MASK) * ((fp16 & FP16_S_MASK) ? -0x1p-24f : 0x1p-24f);
 	}
+	const uint32_t sign = uint32_t(fp16 & FP16_S_MASK) << 16;
+	const uint32_t magnitude = (fp16 & FP16_E_MASK) == FP16_E_MASK
+		? ((fp16 & FP16_M_MASK) ? FP32_P_NAN : FP32_P_INF)
+		: (uint32_t(fp16 & 0x7fff) << 13) + ((127 - 15) << 23);
+	const uint32_t bits = sign | magnitude;
+	float f;
+	std::memcpy(&f, &bits, sizeof(f));
 	return f;
 }
 
 uint16_t fp32_to_fp16(float fp32)
 {
-	uint32_t t = *(uint32_t *)&fp32;
+	uint32_t t;
+	std::memcpy(&t, &fp32, sizeof(t));
 	int e = (t >> 23) & 0xff;
 	uint32_t m = t & FP32_M_MASK;
 	if (e == 0xff && m != 0) return (t & FP32_S_MASK) ? FP16_N_NAN : FP16_P_NAN;
-	e = std::max(-15, std::min(16, e - 127)) + 15;
+	const uint16_t sign = (t >> 16) & FP16_S_MASK;
+	if (e < 127 - 24) return sign;
+	if (e < 127 - 14) return sign | ((m | (1u << 23)) >> (126 - e));
+	e = std::min(16, e - 127) + 15;
 	m >>= 13;
 	return (e << 10) | m | ((t >> 16) & FP16_S_MASK);
 }
