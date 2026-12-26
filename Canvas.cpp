@@ -1017,6 +1017,9 @@ try {
 	auto format = target_layer->format_;
 	if (activepanel == AlternateSelection) {
 		format = euclase::Format_U8_Grayscale;
+	} else if (activepanel == AlternateLayer && format == euclase::Format_F16_Grayscale) {
+		// Keep the brush alpha separate from the gray value until the stroke is applied.
+		format = euclase::Format_F16_RGBA;
 	} else if (format == euclase::Format_Invalid) {
 		format = input_layer.format_;
 	}
@@ -1027,9 +1030,15 @@ try {
 	std::vector<Panel> pending;
 	std::vector<QRect> changed;
 	const QPoint target_offset = target_layer->offset();
-	for (const auto &input : input_layer.primary_panels) {
+	for (const auto &source : input_layer.primary_panels) {
+		// Download a CUDA brush only once even when it overlaps multiple host tiles.
+		const Panel input(target_layer->memtype_ == euclase::Image::Host ? source->toHost() : source.image(), source.offset());
 		if (!input) return false;
-		const auto area = panelRect(input, input_layer.offset());
+		auto area = panelRect(input, input_layer.offset());
+		if (opt.mask_rect.isValid()) {
+			area = area.intersected(panelRect(opt.mask_rect));
+			if (area.empty()) continue;
+		}
 		const auto bounds = area.toQRect();
 		if (!bounds.isValid()) return false;
 		for (int64_t y = tileStart(area.top - target_offset.y()); y < area.bottom - target_offset.y(); y += PANEL_SIZE) {
@@ -1067,7 +1076,7 @@ try {
 	}
 	if ((abort && abort->load(std::memory_order_relaxed)) || !commitPanels(*target, pending)) return false;
 	if (activepanel != AlternateSelection) {
-		target_layer->format_ = format;
+		if (target_layer->format_ == euclase::Format_Invalid) target_layer->format_ = format;
 		target_layer->active_panel_ = activepanel;
 	}
 	for (const auto &rect : changed)
@@ -1100,6 +1109,15 @@ bool Canvas::paintToCurrentLayer(Layer const &source, RenderOption const &opt, c
 
 bool Canvas::paintToCurrentAlternate(Layer const &source, RenderOption const &opt, const std::atomic_bool *abort)
 {
+	if (is_quick_mask()) {
+		if (size().isEmpty()) return false;
+		RenderOption stroke = opt;
+		const QRect bounds(QPoint(), size());
+		stroke.mask_rect = opt.mask_rect.isValid() ? opt.mask_rect.intersected(bounds) : bounds;
+		if (stroke.mask_rect.isEmpty()) return true;
+		// Apply the temporary selection once at composition time.
+		return renderToLayer(current_layer(), AlternateLayer, source, nullptr, stroke, abort);
+	}
 	return renderToLayer(current_layer(), AlternateLayer, source, opt.use_mask ? selection_layer() : nullptr, opt, abort);
 }
 
