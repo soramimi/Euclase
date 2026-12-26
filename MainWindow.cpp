@@ -1703,7 +1703,6 @@ void MainWindow::toggleQuickMask()
 		std::lock_guard lock(mutexForCanvas());
 		canvas()->toggle_quick_mask();
 	}
-	ui->widget_image_view->clearRenderCache();
 	resetView(false);
 }
 

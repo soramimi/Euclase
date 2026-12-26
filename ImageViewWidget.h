@@ -80,7 +80,7 @@ public:
 	void zoomIn();
 	void zoomOut();
 
-	void requestUpdateSelectionOutline();
+        void requestUpdateSelectionOutline();
 
 	bool isRectVisible() const;
 	void setToolCursor(const QCursor &cursor);
