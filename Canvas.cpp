@@ -841,6 +841,26 @@ void composeRows(euclase::Image *dst, const euclase::Image &src, const euclase::
 	}
 }
 
+template <typename Pixel>
+void composeSelectionRows(euclase::Image &dst, const euclase::Image &src, const euclase::Image &mask,
+						  int width, int height, Canvas::BlendMode mode)
+{
+	for (int y = 0; y < height; ++y) {
+		auto *d = reinterpret_cast<euclase::Float16Gray *>(dst.scanLine(y));
+		const auto *s = reinterpret_cast<const Pixel *>(src.scanLine(y));
+		const auto *m = mask ? mask.scanLine(y) : nullptr;
+		for (int x = 0; x < width; ++x) {
+			const float alpha = float(s[x].a) * (m ? m[x] / 255.0f : 1.0f);
+			if (!(alpha > 0)) continue;
+			const float a = std::min(alpha, 1.0f);
+			const float base = d[x].v;
+			const float gray = mode == Canvas::BlendMode::Eraser ? 0.0f : euclase::grayf(s[x].r, s[x].g, s[x].b);
+			const float value = base * (1.0f - a) + gray * a;
+			d[x].v = std::isnan(value) ? 0.0f : std::clamp(value, 0.0f, 1.0f);
+		}
+	}
+}
+
 int64_t tileStart(int64_t coordinate)
 {
 	const int64_t remainder = coordinate % PANEL_SIZE;
@@ -857,12 +877,7 @@ bool Canvas::composePanel(Panel *target_panel, const Panel *alt_panel, const Pan
 
 	const auto target_format = target_panel->format();
 	const auto source_format = alt_panel->format();
-	if ((target_format != euclase::Format_F16_RGBA && target_format != euclase::Format_F32_RGBA) || (source_format != euclase::Format_F16_RGBA && source_format != euclase::Format_F32_RGBA)) {
-		return false;
-	}
-	const auto format = (target_format == euclase::Format_F32_RGBA || source_format == euclase::Format_F32_RGBA)
-		? euclase::Format_F32_RGBA
-		: euclase::Format_F16_RGBA;
+	if (source_format != euclase::Format_F16_RGBA && source_format != euclase::Format_F32_RGBA) return false;
 	const auto memory = target_panel->image().memtype();
 	auto area = panelRect(*target_panel).intersected(panelRect(*alt_panel));
 	euclase::Image mask;
@@ -877,13 +892,27 @@ bool Canvas::composePanel(Panel *target_panel, const Panel *alt_panel, const Pan
 	}
 	if (area.empty()) return true;
 
+	const int width = int(area.right - area.left);
+	const int height = int(area.bottom - area.top);
+	if (target_format == euclase::Format_F16_Grayscale) {
+		if (memory != euclase::Image::Host) return false;
+		const auto src = alt_panel->image().toHost();
+		if (!src) return false;
+		if (source_format == euclase::Format_F32_RGBA) {
+			composeSelectionRows<euclase::Float32RGBA>(*target_panel->imagep(), src, mask, width, height, mode);
+		} else {
+			composeSelectionRows<euclase::Float16RGBA>(*target_panel->imagep(), src, mask, width, height, mode);
+		}
+		return true;
+	}
+	if (target_format != euclase::Format_F16_RGBA && target_format != euclase::Format_F32_RGBA) return false;
+	const auto format = (target_format == euclase::Format_F32_RGBA || source_format == euclase::Format_F32_RGBA)
+		? euclase::Format_F32_RGBA
+		: euclase::Format_F16_RGBA;
 	auto dst = target_panel->image().convertToFormat(format);
 	auto src = alt_panel->image().convertToFormat(format);
 	src.memconvert(memory);
 	if (!src || !dst) return false;
-	const int width = int(area.right - area.left);
-	const int height = int(area.bottom - area.top);
-
 #ifdef USE_CUDA
 	if (memory == euclase::Image::CUDA) {
 		const auto *cuda = global->cuda;
@@ -1260,7 +1289,12 @@ try {
 			if (!Canvas::composeAlternatePanel(tile, *this, existing, alternate, opt.use_mask ? mask_layer : nullptr, opt.blend_mode, nullptr)) {
 				return false;
 			}
-			if (tile) pending.push_back(std::move(tile));
+			if (!tile) continue;
+			if (tile.format() == euclase::Format_F16_Grayscale && !containsSelection(tile.image())) {
+				// A null panel with an offset removes the old tile on commit.
+				tile = Panel({}, alternate.offset());
+			}
+			pending.push_back(std::move(tile));
 		}
 		if (!commitPanels(primary_panels, pending)) return false;
 	}
