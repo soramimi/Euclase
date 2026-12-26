@@ -208,6 +208,7 @@ public:
 	Canvas const *canvas() const;
 
 	void fitView();
+	Canvas::Panel renderViewPanel(const QRect &tile, const std::atomic_bool *abort) const;
 	Canvas::Panel renderToPanel(Canvas::InputLayerMode input_layer_mode, euclase::ImageFormat format, QRect const &r, const QRect &maskrect, const Canvas::RenderOption &opt, const std::atomic_bool *abort) const;
 	euclase::Image renderToImage(euclase::ImageFormat format, QRect const &r, Canvas::RenderOption const &opt, const std::atomic_bool *abort) const;
 	QRect selectionRect() const;
@@ -292,7 +293,7 @@ public:
 	Bounds::Type boundsType() const;
 	tool::AbstractTool *abstractTool(tool::ToolVariant tool);
 	void toggleQuickMask();
-	bool isQuickMask();
+	bool isQuickMask() const;
 protected:
 	void dragEnterEvent(QDragEnterEvent *event);
 	void dropEvent(QDropEvent *event);

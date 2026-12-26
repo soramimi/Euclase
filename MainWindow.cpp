@@ -46,6 +46,7 @@ struct MainWindow::Private {
 	double brush_t = 0;
 	QPointF brush_bezier[4];
 	bool brush_failed = false;
+	bool brush_active = false;
 
 	bool mouse_moved = false;
 	QPoint start_viewport_pt;
@@ -375,6 +376,7 @@ void MainWindow::setImage(euclase::Image image, bool fitview, QString path)
 
 		std::lock_guard lock(mutexForCanvas());
 		canvas()->clear();
+		m->brush_active = false;
 		canvas()->setSize(image.size());
 		*canvas()->current_layer() = std::move(replacement);
 	} catch (const std::bad_alloc &) {
@@ -474,6 +476,25 @@ Canvas::Panel MainWindow::renderToPanel(Canvas::InputLayerMode input_layer_mode,
 	std::lock_guard lock(mutexForCanvas());
 	auto activepanel = m->preview_layer_enabled ? Canvas::AlternateLayer : Canvas::PrimaryLayer;
 	return canvas()->renderToPanel(input_layer_mode, format, r, maskrect, activepanel, opt, abort);
+}
+
+Canvas::Panel MainWindow::renderViewPanel(const QRect &tile, const std::atomic_bool *abort) const
+{
+	Canvas::Panel image, mask;
+	{
+		// Read both parts of a display tile from the same Canvas state.
+		std::lock_guard lock(mutexForCanvas());
+		Canvas::RenderOption opt;
+		opt.use_mask = true;
+		const auto active = m->preview_layer_enabled ? Canvas::AlternateLayer : Canvas::PrimaryLayer;
+		image = canvas()->renderToPanel(Canvas::AllLayers, euclase::Format_F32_RGBA, tile, {}, active, opt, abort);
+		if (!image || !canvas()->is_quick_mask()) return image;
+		mask = canvas()->renderToPanel(Canvas::QuickMask, euclase::Format_U8_Grayscale, tile, {}, active, opt, abort);
+	}
+	Canvas::RenderOption overlay;
+	overlay.blend_mode = Canvas::BlendMode::QuickMask;
+	if (!mask || !Canvas::renderToSinglePanel(&image, {}, &mask, {}, nullptr, overlay, QColor(255, 0, 0, 128), 255, abort)) return {};
+	return image;
 }
 
 euclase::Image MainWindow::renderSelection(const QRect &r, const std::atomic_bool *abort) const
@@ -599,6 +620,8 @@ Canvas::RenderOption2 MainWindow::renderOption() const
 
 void MainWindow::onPenDown(double x, double y)
 {
+	if (isFilterDialogActive() || m->brush_active || canvasSize().isEmpty()) return;
+	m->brush_active = true;
 	Canvas::BlendMode blendmode = blendMode();
 
 	resetCurrentAlternateOption(blendmode);
@@ -611,6 +634,7 @@ void MainWindow::onPenDown(double x, double y)
 
 void MainWindow::onPenStroke(double x, double y)
 {
+	if (!m->brush_active) return;
 	m->brush_bezier[0] = m->brush_bezier[3];
 	m->brush_bezier[3] = QPointF(x, y);
 	x = (m->brush_bezier[0].x() * 2 + m->brush_bezier[3].x()) / 3;
@@ -625,6 +649,8 @@ void MainWindow::onPenStroke(double x, double y)
 
 void MainWindow::onPenUp(double x, double y)
 {
+	if (!m->brush_active) return;
+	m->brush_active = false;
 	(void)x;
 	(void)y;
 	m->brush_next_distance = 0;
@@ -651,7 +677,7 @@ void MainWindow::setFilerDialogActive(bool active)
 void MainWindow::filterStart(FilterContext &&context, AbstractFilterForm *form, const FilterFunction &fn)
 {
 	std::unique_ptr<AbstractFilterForm> filter_form(form);
-	if (isFilterDialogActive()) return;
+	if (isFilterDialogActive() || m->brush_active) return;
 
 	const QRect bounds = isRectVisible() ? boundsRect() : QRect();
 	const auto image = [&]() -> euclase::Image {
@@ -1288,6 +1314,7 @@ tool::AbstractTool *MainWindow::abstractTool(tool::ToolVariant tool)
 
 void MainWindow::changeTool_internal(MainTool tool)
 {
+	if (m->brush_active) return;
 	m->current_tool = tool.var;
 	m->current_tool2 = abstractTool(tool.var);
 
@@ -1671,12 +1698,18 @@ void MainWindow::on_spinBox_hsv_v_valueChanged(int value)
 
 void MainWindow::toggleQuickMask()
 {
-	canvas()->toggle_quick_mask();
+	if (m->brush_active || isFilterDialogActive()) return;
+	{
+		std::lock_guard lock(mutexForCanvas());
+		canvas()->toggle_quick_mask();
+	}
+	ui->widget_image_view->clearRenderCache();
 	resetView(false);
 }
 
-bool MainWindow::isQuickMask()
+bool MainWindow::isQuickMask() const
 {
+	std::lock_guard lock(mutexForCanvas());
 	return canvas()->is_quick_mask();
 }
 
@@ -1727,7 +1760,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 					}
 					return true;
 				case Qt::Key_Q:
-					toggleQuickMask();
+					if (!e->isAutoRepeat()) toggleQuickMask();
 					return true;
 				case Qt::Key_R:
 					changeTool(tool::BoundsTool());

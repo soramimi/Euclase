@@ -1199,16 +1199,8 @@ Canvas::Panel Canvas::renderToPanel(InputLayerMode input_layer_mode, euclase::Im
 	} else if (input_layer_mode == CurrentLayerOnly) {
 		if (!renderToEachPanel(&panel, *current, mask_layer, render_opt, abort)) return { };
 	} else if (input_layer_mode == QuickMask) {
-		if (!renderToEachPanel(&panel, m->selection_layer, {}, render_opt, abort)) return { };
+		if (!renderToEachPanel(&panel, m->selection_layer, mask_layer, render_opt, abort)) return { };
 	}
-	
-	// if (m->quick_mask) {
-	// 	RenderOption quickmask_opt;
-	// 	quickmask_opt.blend_mode = BlendMode::QuickMask;
-	// 	quickmask_opt.brush_color = QColor(255, 0, 0, 128);
-	// 	renderToEachPanel(&panel, m->selection_layer, nullptr, quickmask_opt, abort);
-	// }
-	
 	return panel;
 }
 

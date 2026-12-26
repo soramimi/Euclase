@@ -954,18 +954,11 @@ void ImageViewWidget::runImageRendering()
 			const QSize output_size(last.x() - first.x(), last.y() - first.y());
 			if (output_size.isEmpty()) return {};
 
-			Canvas::RenderOption opt;
-			opt.use_mask = true;
-			Canvas::Panel panel = m->mainwindow->renderToPanel(Canvas::AllLayers, euclase::Format_F32_RGBA, tile, {}, opt, &request.canceled);
+			const auto panel = m->mainwindow->renderViewPanel(tile, &request.canceled);
 			if (canceled()) return {};
-			if (m->mainwindow->isQuickMask()) {
-				Canvas::Panel qmask = m->mainwindow->renderToPanel(Canvas::QuickMask, euclase::Format_U8_Grayscale, tile, {}, opt, &request.canceled);
-				if (canceled()) return {};
-				Canvas::RenderOption opt;
-				opt.blend_mode = Canvas::BlendMode::QuickMask;
-				QColor color(255, 0, 0, 128);
-				Canvas::renderToSinglePanel(&panel, {}, &qmask, {}, nullptr, opt, color, 255, &request.canceled);
-				if (canceled()) return {};
+			if (!panel) {
+				failed.store(true, std::memory_order_relaxed);
+				return {};
 			}
 			const QImage image = panel.image().toHost().qimage();
 			QImage scaled = image.scaled(output_size).convertToFormat(QImage::Format_RGBA8888);
@@ -1188,10 +1181,15 @@ void ImageViewWidget::mouseMoveEvent(QMouseEvent *)
 
 void ImageViewWidget::endBrushDrag()
 {
-	std::lock_guard lock(m->mutex);
-	if (!m->brush_dragging) return;
-	m->brush_dragging = false;
-	if (!m->image_result.tiles.empty()) queueImageUpdate();
+	{
+		std::lock_guard lock(m->mutex);
+		if (!m->brush_dragging) return;
+		m->brush_dragging = false;
+		if (!m->image_result.tiles.empty()) queueImageUpdate();
+	}
+	// Losing the mouse grab may be the only end-of-stroke notification.
+	m->left_button = false;
+	mainwindow()->onMouseLeftButtonRelease(m->d.mouse_pos.x(), m->d.mouse_pos.y(), true);
 }
 
 void ImageViewWidget::mouseReleaseEvent(QMouseEvent *e)
