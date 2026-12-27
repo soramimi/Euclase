@@ -170,3 +170,14 @@ RESOURCES += \
 	src/resources/resources.qrc
 
 DISTFILES += libEuclaseCUDA/libeuclasecuda.cu
+
+# qmake6 ../Euclase.pro CONFIG+=tool_selection_test -after DESTDIR=.
+contains(CONFIG, tool_selection_test) {
+	TARGET = tst_toolselection
+	CONFIG += testcase console
+	CONFIG -= app_bundle
+	QT += testlib
+	INCLUDEPATH += $$PWD
+	SOURCES -= main.cpp
+	SOURCES += tests/tst_toolselection.cpp
+}
