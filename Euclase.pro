@@ -167,6 +167,6 @@ FORMS += \
 	SettingsDialog.ui
 
 RESOURCES += \
-	resources.qrc
+	src/resources/resources.qrc
 
 DISTFILES += libEuclaseCUDA/libeuclasecuda.cu

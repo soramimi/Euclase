@@ -529,14 +529,6 @@
    </layout>
   </widget>
   <widget class="QMenuBar" name="menuBar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1096</width>
-     <height>21</height>
-    </rect>
-   </property>
    <widget class="QMenu" name="menu_Edit">
     <property name="title">
      <string>&amp;Edit</string>
@@ -659,6 +651,9 @@
    <property name="text">
     <string>&amp;Select rectangle</string>
    </property>
+   <property name="shortcut">
+    <string>Ctrl+Shift+S</string>
+   </property>
   </action>
   <action name="action_clear_bounds">
    <property name="text">
@@ -666,6 +661,9 @@
    </property>
    <property name="toolTip">
     <string>Clear bounds</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+Shift+D</string>
    </property>
   </action>
   <action name="action_filter_sepia">

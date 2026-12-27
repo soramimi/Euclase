@@ -183,7 +183,7 @@ private:
 	void setFilerDialogActive(bool active);
 	void doHandScroll();
 public:
-	void addPropertyBarButton(const QString &text, tool::ToolVariant tool);
+	void addPropertyBarButton(const QString &text, QIcon icon, tool::ToolVariant tool);
 private:
 	void setBounds_internal();
 	void onBoundsStart();
@@ -193,8 +193,8 @@ private:
 	void clearPropertyBar();
 	void createMainToolBar();
 	void createPropertyBar();
-	static MyToolButton *newMyToolButton(QString text, tool::ToolVariant tool);
-	void addMainToolBarButton(const QString &text, tool::ToolVariant tool);
+	static MyToolButton *newMyToolButton(QString text, QIcon icon, tool::ToolVariant tool);
+	void addMainToolBarButton(const QString &text, QIcon icon, tool::ToolVariant tool);
 	Canvas::BlendMode blendMode() const;
 	void changeTool_internal(MainTool tool);
 protected:

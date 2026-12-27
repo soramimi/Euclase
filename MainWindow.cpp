@@ -89,9 +89,9 @@ MainWindow::MainWindow(QWidget *parent)
 	{
 		createMainToolBar();
 		clearMainToolBar();
-		addMainToolBarButton("Scroll", m->tool_scroll);
-		addMainToolBarButton("Brush", m->tool_brush);
-		addMainToolBarButton("Bounds", m->tool_bounds);
+		addMainToolBarButton("Scroll", QIcon(":image/hand.svg"), m->tool_scroll);
+		addMainToolBarButton("Brush", QIcon(":image/brush.svg"), m->tool_brush);
+		addMainToolBarButton("Bounds", QIcon(":image/bounds.svg"), m->tool_bounds);
 	}
 	{
 		createPropertyBar();
@@ -224,27 +224,30 @@ void MainWindow::clearPropertyBar()
 	}
 }
 
-MyToolButton *MainWindow::newMyToolButton(QString text, tool::ToolVariant tool)
+MyToolButton *MainWindow::newMyToolButton(QString text, QIcon icon, tool::ToolVariant tool)
 {
 	MyToolButton *b = new MyToolButton;
-	b->setText(text);
+	// b->setText(text);
+	b->setToolButtonStyle(Qt::ToolButtonIconOnly);
 	b->setFixedSize(40, 40);
 	b->setCheckable(true);
-	b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+	b->setToolTip(text);
 	b->setProperty("tool", QVariant::fromValue(MainTool(tool)));
+	b->setIcon(icon);
+	b->setIconSize({32, 32});
 	return b;
 }
 
-void MainWindow::addMainToolBarButton(QString const &text, tool::ToolVariant tool)
+void MainWindow::addMainToolBarButton(QString const &text, QIcon icon, tool::ToolVariant tool)
 {
-	MyToolButton *b = newMyToolButton(text, tool);
+	MyToolButton *b = newMyToolButton(text, icon, tool);
 	connect(b, &MyToolButton::clicked, this, &MainWindow::onToolButton);
 	m->main_menu_bar_vbox_layout->addWidget(b);
 }
 
-void MainWindow::addPropertyBarButton(QString const &text, tool::ToolVariant tool)
+void MainWindow::addPropertyBarButton(QString const &text, QIcon icon, tool::ToolVariant tool)
 {
-	MyToolButton *b = newMyToolButton(text, tool);
+	MyToolButton *b = newMyToolButton(text, icon, tool);
 	connect(b, &MyToolButton::clicked, this, &MainWindow::onToolButton);
 	m->property_bar_hbox_layout->addWidget(b);
 }
@@ -1289,14 +1292,14 @@ struct ToolUtil {
 
 	static void setupPropertyBar(MainWindow *mw, tool::BrushTool const &)
 	{
-		mw->addPropertyBarButton(MainWindow::tr("Brush"), tool::BrushTool());
-		mw->addPropertyBarButton(MainWindow::tr("Eraser"), tool::BrushTool::Eraser());
+		mw->addPropertyBarButton(MainWindow::tr("Brush"), QIcon(":image/brush.svg"), tool::BrushTool());
+		mw->addPropertyBarButton(MainWindow::tr("Eraser"), QIcon(":image/eraser.svg"), tool::BrushTool::Eraser());
 	}
 
 	static void setupPropertyBar(MainWindow *mw, tool::BoundsTool const &t)
 	{
-		mw->addPropertyBarButton(MainWindow::tr("Rectangle"), tool::BoundsTool::Rectangle());
-		mw->addPropertyBarButton(MainWindow::tr("Ellipse"), tool::BoundsTool::Ellipse());
+		mw->addPropertyBarButton(MainWindow::tr("Rectangle"), QIcon(":image/rectangle.svg"), tool::BoundsTool::Rectangle());
+		mw->addPropertyBarButton(MainWindow::tr("Ellipse"), QIcon(":image/circle.svg"), tool::BoundsTool::Ellipse());
 	}
 
 };
