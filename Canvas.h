@@ -335,15 +335,16 @@ private:
 	static bool selectionMaskForPanel(Panel *mask, const Panel &tile, const QPoint &layer_offset, const Layer &selection, const std::atomic_bool *abort);
 	static bool composeAlternatePanel(Panel &result, const Layer &layer, const Panel *primary, const Panel &alternate, const Layer *selection, BlendMode mode, const std::atomic_bool *abort);
 	static bool composePanel(Panel *target_panel, const Panel *alt_panel, const Panel *alt_mask, BlendMode mode);
+private:
+	bool addSelection(const Layer &source, const RenderOption &opt, const std::atomic_bool *abort);
+	bool subSelection(const Layer &source, const RenderOption &opt, const std::atomic_bool *abort);
 public:
+	void clearSelection();
 	enum class SelectionOperation {
 		SetSelection,
 		AddSelection,
 		SubSelection,
 	};
-	void clearSelection();
-	bool addSelection(const Layer &source, const RenderOption &opt, const std::atomic_bool *abort);
-	bool subSelection(const Layer &source, const RenderOption &opt, const std::atomic_bool *abort);
 	Panel renderSelection(const QRect &r, const std::atomic_bool *abort) const;
 	Panel crop(const QRect &r, const std::atomic_bool *abort) const;
 	bool trim(const QRect &r);

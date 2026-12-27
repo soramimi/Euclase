@@ -1366,16 +1366,17 @@ try {
 	if (!image) return false;
 	Layer source;
 	source.setImage(area.topLeft(), image);
-
+	
 	switch (op) {
-	case SelectionOperation::SetSelection: {
-		auto replacement = newSelectionLayer();
-		RenderOption opt;
-		opt.mask_blend = RenderOption::MaskBlend::Add;
-		if (!renderToLayer(&replacement, PrimaryLayer, source, nullptr, opt, nullptr)) return false;
-		*selection_layer() = std::move(replacement);
-		return true;
-	}
+	case SelectionOperation::SetSelection:
+		{
+			auto replacement = newSelectionLayer();
+			RenderOption opt;
+			opt.mask_blend = RenderOption::MaskBlend::Add;
+			if (!renderToLayer(&replacement, PrimaryLayer, source, nullptr, opt, nullptr)) return false;
+			*selection_layer() = std::move(replacement);
+			return true;
+		}
 	case SelectionOperation::AddSelection:
 		return addSelection(source, { }, nullptr);
 	case SelectionOperation::SubSelection:

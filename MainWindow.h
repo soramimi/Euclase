@@ -150,7 +150,6 @@ private:
 
 	void drawBrush(bool one);
 	void updateImageViewEntire();
-	void updateSelectionOutline();
 	void setColorRed(int value);
 	void setColorGreen(int value);
 	void setColorBlue(int value);
@@ -160,6 +159,7 @@ private:
 	euclase::Image renderFilterTargetImage();
 	euclase::Image renderCanvasLocked(Canvas::InputLayerMode input_layer_mode) const;
 	void onSelectionChanged();
+	void clearSelection();
 	euclase::Image selectedImage() const;
 	MainWindow::RectHandle rectHitTest(const QPoint &pt) const;
 	QPointF pointOnCanvas(int x, int y) const;
@@ -197,6 +197,7 @@ private:
 	void addMainToolBarButton(const QString &text, QIcon icon, tool::ToolVariant tool);
 	Canvas::BlendMode blendMode() const;
 	void changeTool_internal(MainTool tool);
+	void updateToolSelectionState(tool::ToolVariant tool, bool checked);
 protected:
 	void keyPressEvent(QKeyEvent *event);
 public:
@@ -304,6 +305,10 @@ protected:
 private slots:
 	void onToolButton(MyToolButton *button);
 	void on_action_filter_color_correction_triggered();
+	void onAction_clear_selectionTriggered();
+	void onAction_tool_brushTriggered();
+	void onAction_tool_scrollTriggered();
+	void onAction_tool_boundsTriggered();
 };
 
 #endif // MAINWINDOW_H

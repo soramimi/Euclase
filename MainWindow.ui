@@ -570,9 +570,25 @@
     <addaction name="separator"/>
     <addaction name="action_filter_color_correction"/>
    </widget>
+   <widget class="QMenu" name="menu_Selection">
+    <property name="title">
+     <string>&amp;Selection</string>
+    </property>
+    <addaction name="action_clear_selection"/>
+   </widget>
+   <widget class="QMenu" name="menu_Tool">
+    <property name="title">
+     <string>&amp;Tool</string>
+    </property>
+    <addaction name="action_tool_brush"/>
+    <addaction name="action_tool_scroll"/>
+    <addaction name="action_tool_bounds"/>
+   </widget>
    <addaction name="menu_File"/>
    <addaction name="menu_Edit"/>
    <addaction name="menuFi_lter"/>
+   <addaction name="menu_Selection"/>
+   <addaction name="menu_Tool"/>
   </widget>
   <widget class="QToolBar" name="mainToolBar">
    <attribute name="toolBarArea">
@@ -695,6 +711,38 @@
    </property>
    <property name="shortcut">
     <string>Ctrl+U</string>
+   </property>
+  </action>
+  <action name="action_clear_selection">
+   <property name="text">
+    <string>&amp;Clear selection</string>
+   </property>
+   <property name="shortcut">
+    <string>Ctrl+D</string>
+   </property>
+  </action>
+  <action name="action_tool_brush">
+   <property name="text">
+    <string>&amp;Brush</string>
+   </property>
+   <property name="shortcut">
+    <string>B</string>
+   </property>
+  </action>
+  <action name="action_tool_scroll">
+   <property name="text">
+    <string>&amp;Scroll</string>
+   </property>
+   <property name="shortcut">
+    <string>H</string>
+   </property>
+  </action>
+  <action name="action_tool_bounds">
+   <property name="text">
+    <string>Bound&amp;s</string>
+   </property>
+   <property name="shortcut">
+    <string>S</string>
    </property>
   </action>
  </widget>

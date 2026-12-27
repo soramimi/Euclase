@@ -85,6 +85,10 @@ MainWindow::MainWindow(QWidget *parent)
 	, m(new Private)
 {
 	ui->setupUi(this);
+	connect(ui->action_tool_bounds, &QAction::triggered, this, &MainWindow::onAction_tool_boundsTriggered);
+	connect(ui->action_tool_scroll, &QAction::triggered, this, &MainWindow::onAction_tool_scrollTriggered);
+	connect(ui->action_tool_brush, &QAction::triggered, this, &MainWindow::onAction_tool_brushTriggered);
+	connect(ui->action_clear_selection, &QAction::triggered, this, &MainWindow::onAction_clear_selectionTriggered);
 
 	{
 		createMainToolBar();
@@ -236,6 +240,31 @@ MyToolButton *MainWindow::newMyToolButton(QString text, QIcon icon, tool::ToolVa
 	b->setIcon(icon);
 	b->setIconSize({32, 32});
 	return b;
+}
+
+void MainWindow::updateToolSelectionState(tool::ToolVariant tool, bool checked)
+{
+	for (int i = 0; i < m->main_menu_bar_vbox_layout->count(); i++) {
+		QLayoutItem *item = m->main_menu_bar_vbox_layout->itemAt(i);
+		if (item) {
+			MyToolButton *b = qobject_cast<MyToolButton *>(item->widget());
+			if (b) {
+				tool::ToolVariant t = b->property("tool").value<MainTool>().var;
+				bool f = t.index() == tool.index() && checked;
+				b->setChecked(f);
+			}
+		}
+	}
+	for (int i = 0; i < m->property_bar_hbox_layout->children().size(); i++) {
+		QLayoutItem *item = m->property_bar_hbox_layout->itemAt(i);
+		if (item) {
+			MyToolButton *b = qobject_cast<MyToolButton *>(item->widget());
+			if (b) {
+				tool::ToolVariant t = b->property("tool").value<MainTool>().var;
+				b->setChecked(t.index() == tool.index() && checked);
+			}
+		}
+	}
 }
 
 void MainWindow::addMainToolBarButton(QString const &text, QIcon icon, tool::ToolVariant tool)
@@ -897,14 +926,19 @@ void MainWindow::on_action_trim_triggered()
 	updateImageViewEntire();
 }
 
-void MainWindow::updateSelectionOutline()
+void MainWindow::onSelectionChanged()
 {
 	ui->widget_image_view->requestUpdateSelectionOutline();
 }
 
-void MainWindow::onSelectionChanged()
+void MainWindow::clearSelection()
 {
-	updateSelectionOutline();
+	{
+		std::lock_guard lock(mutexForCanvas());
+		canvas()->clearSelection();
+	}
+	onSelectionChanged();
+	updateImageViewEntire();	
 }
 
 QPointF MainWindow::mapToCanvasFromViewport(QPointF const &pt) const
@@ -1326,6 +1360,8 @@ void MainWindow::changeTool_internal(MainTool tool)
 	std::visit([this](auto const &x){
 		tool::ToolUtil::setupPropertyBar(this, x);
 	}, m->current_tool);
+
+	updateToolSelectionState(m->current_tool, true);
 }
 
 void MainWindow::changeTool(tool::ToolVariant tool)
@@ -2032,8 +2068,29 @@ void MainWindow::onUpdateDocumentInformation()
 }
 
 
+void MainWindow::onAction_clear_selectionTriggered()
+{
+	clearSelection();
+}
+
+void MainWindow::onAction_tool_brushTriggered()
+{
+	changeTool(m->tool_brush);	
+}
+
+void MainWindow::onAction_tool_scrollTriggered()
+{
+	changeTool(m->tool_scroll);		
+}
+
+void MainWindow::onAction_tool_boundsTriggered()
+{
+	changeTool(m->tool_bounds);	
+}
+
 void MainWindow::test()
 {
+	qDebug() << Q_FUNC_INFO;
 }
 
 
