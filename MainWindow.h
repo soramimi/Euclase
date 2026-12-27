@@ -189,7 +189,6 @@ private:
 	void onBoundsStart();
 	void onBoundsMove(tool::MouseMove const &a);
 	void onBoundsEnd(tool::MouseButtonRelease const &a);
-	void clearMainToolBar();
 	void clearPropertyBar();
 	void createMainToolBar();
 	void createPropertyBar();
@@ -197,7 +196,7 @@ private:
 	void addMainToolBarButton(const QString &text, QIcon icon, tool::ToolVariant tool);
 	Canvas::BlendMode blendMode() const;
 	void changeTool_internal(MainTool tool);
-	void updateToolSelectionState(tool::ToolVariant tool, bool checked);
+	void updateToolSelectionState();
 protected:
 	void keyPressEvent(QKeyEvent *event);
 public:
@@ -292,7 +291,6 @@ public:
 	euclase::Image renderSelection(const QRect &r, const std::atomic_bool *abort) const;
 	bool isFilterDialogActive() const;
 	Bounds::Type boundsType() const;
-	tool::AbstractTool *abstractTool(tool::ToolVariant tool);
 	void toggleQuickMask();
 	bool isQuickMask() const;
 protected:

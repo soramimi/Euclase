@@ -70,12 +70,11 @@ struct MainWindow::Private {
 	QVBoxLayout *main_menu_bar_vbox_layout;
 	QHBoxLayout *property_bar_hbox_layout;
 
-	tool::ToolVariant current_tool;
-	tool::AbstractTool *current_tool2 = nullptr;
+	tool::ToolVariant current_tool = tool::ScrollTool{};
 
 	tool::ScrollTool tool_scroll;
 	tool::BrushTool tool_brush;
-	tool::BoundsTool tool_bounds;
+	Bounds::Type bounds_type = Bounds::Ellipse();
 };
 
 
@@ -92,18 +91,12 @@ MainWindow::MainWindow(QWidget *parent)
 
 	{
 		createMainToolBar();
-		clearMainToolBar();
 		addMainToolBarButton("Scroll", QIcon(":image/hand.svg"), m->tool_scroll);
 		addMainToolBarButton("Brush", QIcon(":image/brush.svg"), m->tool_brush);
-		addMainToolBarButton("Bounds", QIcon(":image/bounds.svg"), m->tool_bounds);
+		addMainToolBarButton("Bounds", QIcon(":image/bounds.svg"), tool::BoundsTool::Ellipse());
 	}
-	{
-		createPropertyBar();
-		clearPropertyBar();
-	}
-
-	m->current_tool2 = &m->tool_scroll;
-
+	createPropertyBar();
+	updateToolSelectionState();
 
 	ui->horizontalSlider_size->setValue(1);
 	ui->horizontalSlider_softness->setValue(0);
@@ -150,8 +143,6 @@ MainWindow::MainWindow(QWidget *parent)
 	}
 
 	ui->widget_image_view->setFocus();
-
-	m->tool_bounds.bounds_type = Bounds::Ellipse();
 
 	qApp->installEventFilter(this);
 }
@@ -210,21 +201,15 @@ void MainWindow::createPropertyBar()
 	m->property_bar_hbox_layout->setContentsMargins(0, 0, 0, 0);
 }
 
-void MainWindow::clearMainToolBar()
-{
-	int i = m->main_menu_bar_vbox_layout->count();
-	while (i > 0) {
-		i--;
-		delete m->main_menu_bar_vbox_layout->takeAt(i);
-	}
-}
-
 void MainWindow::clearPropertyBar()
 {
-	int i = m->property_bar_hbox_layout->count();
-	while (i > 0) {
-		i--;
-		delete m->property_bar_hbox_layout->takeAt(i);
+	while (QLayoutItem *item = m->property_bar_hbox_layout->takeAt(0)) {
+		if (QWidget *widget = item->widget()) {
+			widget->hide();
+			widget->setEnabled(false);
+			widget->deleteLater();
+		}
+		delete item;
 	}
 }
 
@@ -242,29 +227,29 @@ MyToolButton *MainWindow::newMyToolButton(QString text, QIcon icon, tool::ToolVa
 	return b;
 }
 
-void MainWindow::updateToolSelectionState(tool::ToolVariant tool, bool checked)
+void MainWindow::updateToolSelectionState()
 {
-	for (int i = 0; i < m->main_menu_bar_vbox_layout->count(); i++) {
-		QLayoutItem *item = m->main_menu_bar_vbox_layout->itemAt(i);
-		if (item) {
-			MyToolButton *b = qobject_cast<MyToolButton *>(item->widget());
-			if (b) {
-				tool::ToolVariant t = b->property("tool").value<MainTool>().var;
-				bool f = t.index() == tool.index() && checked;
-				b->setChecked(f);
+	auto const &current = m->current_tool;
+	auto update = [&current](QLayout *layout, bool match_property) {
+		for (int i = 0; i < layout->count(); ++i) {
+			auto *item = layout->itemAt(i);
+			auto *button = item ? qobject_cast<MyToolButton *>(item->widget()) : nullptr;
+			if (!button) continue;
+
+			auto const candidate = button->property("tool").value<MainTool>().var;
+			bool checked = candidate.index() == current.index();
+			if (checked && match_property) {
+				if (auto *brush = std::get_if<tool::BrushTool>(&candidate)) {
+					checked = brush->isEraser() == std::get<tool::BrushTool>(current).isEraser();
+				} else if (auto *bounds = std::get_if<tool::BoundsTool>(&candidate)) {
+					checked = bounds->bounds_type.index() == std::get<tool::BoundsTool>(current).bounds_type.index();
+				}
 			}
+			button->setChecked(checked);
 		}
-	}
-	for (int i = 0; i < m->property_bar_hbox_layout->children().size(); i++) {
-		QLayoutItem *item = m->property_bar_hbox_layout->itemAt(i);
-		if (item) {
-			MyToolButton *b = qobject_cast<MyToolButton *>(item->widget());
-			if (b) {
-				tool::ToolVariant t = b->property("tool").value<MainTool>().var;
-				b->setChecked(t.index() == tool.index() && checked);
-			}
-		}
-	}
+	};
+	update(m->main_menu_bar_vbox_layout, false);
+	update(m->property_bar_hbox_layout, true);
 }
 
 void MainWindow::addMainToolBarButton(QString const &text, QIcon icon, tool::ToolVariant tool)
@@ -1316,10 +1301,6 @@ bool ScrollTool::on(MainWindow *mw, const MouseButtonRelease &a)
 
 struct ToolUtil {
 
-	static AbstractTool *toolptr(tool::ScrollTool &t) { return &t; }
-	static AbstractTool *toolptr(tool::BrushTool &t) { return &t; }
-	static AbstractTool *toolptr(tool::BoundsTool &t) { return &t; }
-
 	static void setupPropertyBar(MainWindow *mw, tool::ScrollTool const &)
 	{
 	}
@@ -1344,24 +1325,23 @@ void BoundsTool::setupPropertyBar(MainWindow *mw) { ToolUtil::setupPropertyBar(m
 
 } // namespace tool
 
-tool::AbstractTool *MainWindow::abstractTool(tool::ToolVariant tool)
-{
-	return std::visit([](auto &x){ return tool::ToolUtil::toolptr(x); }, tool);
-}
-
 void MainWindow::changeTool_internal(MainTool tool)
 {
-	if (m->brush_active) return;
-	m->current_tool = tool.var;
-	m->current_tool2 = abstractTool(tool.var);
+	if (!m->brush_active) {
+		bool const rebuild = m->current_tool.index() != tool.var.index();
+		m->current_tool = tool.var;
+		if (auto *bounds = std::get_if<tool::BoundsTool>(&m->current_tool)) {
+			m->bounds_type = bounds->bounds_type;
+			ui->widget_image_view->update();
+		}
+		if (rebuild) {
+			clearPropertyBar();
+			std::visit([this](auto &t) { t.setupPropertyBar(this); }, m->current_tool);
+		}
+	}
 
-	clearPropertyBar();
-
-	std::visit([this](auto const &x){
-		tool::ToolUtil::setupPropertyBar(this, x);
-	}, m->current_tool);
-
-	updateToolSelectionState(m->current_tool, true);
+	// A checkable button toggles before clicked(), even if a stroke vetoes the change.
+	updateToolSelectionState();
 }
 
 void MainWindow::changeTool(tool::ToolVariant tool)
@@ -1498,7 +1478,7 @@ void MainWindow::doHandScroll()
 
 Bounds::Type MainWindow::boundsType() const
 {
-	return m->tool_bounds.bounds_type;
+	return m->bounds_type;
 }
 
 bool MainWindow::onMouseLeftButtonPress(int x, int y)
@@ -2085,7 +2065,7 @@ void MainWindow::onAction_tool_scrollTriggered()
 
 void MainWindow::onAction_tool_boundsTriggered()
 {
-	changeTool(m->tool_bounds);	
+	changeTool(tool::BoundsTool::Ellipse());
 }
 
 void MainWindow::test()
