@@ -99,7 +99,6 @@ SOURCES += main.cpp\
 	src/ColorPointer.cpp \
 	src/Theme.cpp \
 	src/darktheme/DarkStyle.cpp \
-	src/darktheme/LightStyle.cpp \
 	src/darktheme/MyCommonStyle.cpp \
 	src/darktheme/NinePatch.cpp \
 	src/darktheme/TraditionalWindowsStyleTreeControl.cpp \
@@ -158,7 +157,6 @@ HEADERS += \
 	src/ColorPointer.h \
 	src/Theme.h \
 	src/darktheme/DarkStyle.h \
-	src/darktheme/LightStyle.h \
 	src/darktheme/MyCommonStyle.h \
 	src/darktheme/NinePatch.h \
 	src/darktheme/TraditionalWindowsStyleTreeControl.h \
