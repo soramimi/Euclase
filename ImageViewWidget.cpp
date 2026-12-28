@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegion>
+#include <QStyle>
 #include <QSvgRenderer>
 #include <QWheelEvent>
 #include <atomic>
@@ -1034,6 +1035,8 @@ void ImageViewWidget::paintEvent(QPaintEvent *)
 
 	const CoordinateMapper mapper = currentCoordinateMapper();
 
+	QColor BGCOLOR = style()->standardPalette().color(QPalette::Window).darker(150);
+	
 	QPainter pr_view(this);
 	pr_view.fillRect(rect(), BGCOLOR);
 	paintRenderCache(pr_view, mapper, true);
@@ -1087,7 +1090,8 @@ void ImageViewWidget::paintEvent(QPaintEvent *)
 			pr_view.fillRect(rect(), BGCOLOR);
 			pr_view.restore();
 			// 枠線
-			pr_view.drawRect(visible_x, visible_y, visible_w, visible_h);
+			QColor black = Qt::black;
+			misc::drawFrame(&pr_view, visible_x - 1, visible_y - 1, visible_w + 2, visible_h + 2, black, black);
 		} else {
 			// 背景
 			pr_view.fillRect(rect(), BGCOLOR);

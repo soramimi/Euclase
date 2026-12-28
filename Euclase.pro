@@ -20,6 +20,8 @@ DESTDIR = $$PWD/_bin
 DEFINES += USE_QT
 DEFINES += USE_CUDA
 
+INCLUDEPATH += $$PWD/src
+
 #win32:LIBS += -lkernel32.lib
 !win32:LIBS += -ldl
 
@@ -95,6 +97,12 @@ SOURCES += main.cpp\
 	median.cpp \
 	misc.cpp \
 	src/ColorPointer.cpp \
+	src/Theme.cpp \
+	src/darktheme/DarkStyle.cpp \
+	src/darktheme/LightStyle.cpp \
+	src/darktheme/MyCommonStyle.cpp \
+	src/darktheme/NinePatch.cpp \
+	src/darktheme/TraditionalWindowsStyleTreeControl.cpp \
 	xbrz/xbrz.cpp
 
 HEADERS += \
@@ -148,6 +156,13 @@ HEADERS += \
 	misc.h \
 	png.cpph \
 	src/ColorPointer.h \
+	src/Theme.h \
+	src/darktheme/DarkStyle.h \
+	src/darktheme/LightStyle.h \
+	src/darktheme/MyCommonStyle.h \
+	src/darktheme/NinePatch.h \
+	src/darktheme/TraditionalWindowsStyleTreeControl.h \
+	src/darktheme/darkstylehelper.i \
 	uninitialized_vector.h \
 	xbrz/xbrz.h \
 	xbrz/xbrz_config.h \

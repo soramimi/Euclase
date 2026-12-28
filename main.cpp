@@ -11,6 +11,8 @@
 #include <QPluginLoader>
 #include <QStandardPaths>
 #include <QScreen>
+#include "Theme.h"
+#include <QStyle>
 
 #ifdef Q_OS_WIN
 #include <Windows.h>
@@ -95,6 +97,23 @@ int main(int argc, char *argv[])
 		qDebug() << "Could not use CUDA.";
 	}
 #endif
+
+	if (1) {
+		QPluginLoader loader("darkstyleplugin");
+		
+		bool darkstyle = true;
+		if (darkstyle) {
+			auto theme = createDarkTheme();
+			a.setStyle(theme->newStyle());
+			a.setPalette(a.style()->standardPalette());
+		} else {
+			auto theme = createLightTheme();
+			a.setStyle(theme->newStyle());
+#ifndef Q_OS_WIN
+			a.setPalette(a.style()->standardPalette());
+#endif
+		}
+	}	
 
 	qRegisterMetaType<SelectionOutline>("SelectionOutline");
 	qRegisterMetaType<MainTool>("MainTool");

@@ -10,6 +10,10 @@ public:
 	virtual ~MyToolButton() = default;
 signals:
 	void clicked(MyToolButton *self);
+	
+	// QWidget interface
+protected:
+	void paintEvent(QPaintEvent *event);
 };
 
 #endif // MYTOOLBUTTON_H
